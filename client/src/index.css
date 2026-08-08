@@ -1,0 +1,84 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  background: #0a0e14;
+  color: #e2e8f0;
+}
+
+:root {
+  --bg-dark: #0a0e14;
+  --bg-panel: #131822;
+  --bg-panel-hover: #1a2130;
+  --border: #232a38;
+  --accent: #22d3ee;
+  --accent-dim: #0e7490;
+  --text-primary: #e2e8f0;
+  --text-secondary: #94a3b8;
+  --success: #4ade80;
+  --danger: #f87171;
+  --warning: #fbbf24;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+}
+
+input, select, textarea {
+  background: #0f1420;
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 14px;
+}
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+button {
+  background: var(--accent);
+  color: #0a0e14;
+  border: none;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: opacity 0.15s;
+}
+button:hover {
+  opacity: 0.85;
+}
+button.secondary {
+  background: transparent;
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+}
+
+.card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 20px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.badge-easy { background: #14532d; color: #4ade80; }
+.badge-medium { background: #713f12; color: #fbbf24; }
+.badge-hard { background: #7f1d1d; color: #f87171; }
+.badge-insane { background: #4c1d95; color: #c084fc; }
