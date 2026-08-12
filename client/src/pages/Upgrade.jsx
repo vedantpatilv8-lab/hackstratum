@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../services/api';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from "../context/useAuth";
 
 const Upgrade = () => {
   const { user } = useAuth();
@@ -22,7 +22,7 @@ const Upgrade = () => {
     <div style={{ maxWidth: 500, margin: '60px auto', padding: '0 24px' }}>
       <Link to="/dashboard">&larr; Back to Dashboard</Link>
       <div className="card" style={{ marginTop: 20, textAlign: 'center' }}>
-        <h1 style={{ fontSize: 22 }}>Upgrade to CyberVault Pro</h1>
+        <h1 style={{ fontSize: 22 }}>Upgrade to HackStratum Pro</h1>
         {user?.isPro ? (
           <p style={{ color: 'var(--success)', fontWeight: 600, marginTop: 16 }}>
             You're already a Pro member. Thanks for the support!

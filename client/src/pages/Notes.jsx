@@ -1,143 +1,1156 @@
-import { useEffect, useState } from 'react';
-import api from '../services/api';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import api from "../services/api";
 
-const severityColors = {
-  info: '#38bdf8',
-  low: '#4ade80',
-  medium: '#fbbf24',
-  high: '#fb923c',
-  critical: '#f87171',
+const NOTE_CATEGORIES = [
+  "General",
+  "Networking",
+  "Linux",
+  "Web Security",
+  "Cryptography",
+  "Forensics",
+  "Malware",
+  "Cloud",
+  "CTF",
+];
+
+const categoryIcon = (category) => {
+  const value = String(category || "").toLowerCase();
+
+  if (value.includes("network")) return "⌁";
+  if (value.includes("linux")) return "▣";
+  if (value.includes("web")) return "◈";
+  if (value.includes("crypto")) return "◇";
+  if (value.includes("forensic")) return "◎";
+  if (value.includes("malware")) return "☣";
+  if (value.includes("cloud")) return "☁";
+  if (value.includes("ctf")) return "⚔";
+
+  return "◆";
 };
 
-const Notes = () => {
-  const [notes, setNotes] = useState([]);
-  const [form, setForm] = useState({
-    target: '', finding: '', severity: 'low', status: 'draft', evidence: '', notes: '',
+const formatDate = (date) => {
+  if (!date) {
+    return "UNKNOWN DATE";
+  }
+
+  const parsed = new Date(date);
+
+  if (Number.isNaN(parsed.getTime())) {
+    return "UNKNOWN DATE";
+  }
+
+  return parsed.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
   });
-  const [error, setError] = useState('');
-  const [editingId, setEditingId] = useState(null);
+};
 
-  const loadNotes = () => {
-    api.get('/notes').then((res) => setNotes(res.data));
-  };
+const formatTime = (date) => {
+  if (!date) {
+    return "";
+  }
 
-  useEffect(() => {
-    loadNotes();
-  }, []);
+  const parsed = new Date(date);
 
-  const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
-  };
+  if (Number.isNaN(parsed.getTime())) {
+    return "";
+  }
 
-  const resetForm = () => {
-    setForm({ target: '', finding: '', severity: 'low', status: 'draft', evidence: '', notes: '' });
-    setEditingId(null);
-  };
+  return parsed.toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+};
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError('');
+const getNoteSearchText = (note) => {
+  return [
+    note.title,
+    note.content,
+    note.target,
+    note.finding,
+    note.category,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+};
+
+export default function Notes() {
+  const [notes, setNotes] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
+  const [target, setTarget] = useState("");
+  const [finding, setFinding] = useState("");
+  const [category, setCategory] = useState("General");
+
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("all");
+
+  const loadNotes = async () => {
     try {
-      if (editingId) {
-        await api.put(`/notes/${editingId}`, form);
-      } else {
-        await api.post('/notes', form);
-      }
-      resetForm();
-      loadNotes();
+      setLoading(true);
+      setError("");
+
+      const response = await api.get("/notes");
+
+      const data = response.data;
+
+      const items = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.notes)
+          ? data.notes
+          : Array.isArray(data?.data)
+            ? data.data
+            : [];
+
+      setNotes(items);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to save note');
+      console.error("Failed to load notes:", err);
+
+      setError(
+        err.response?.data?.message ||
+          err.response?.data?.error ||
+          "Unable to establish notes database connection."
+      );
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handleEdit = (note) => {
-    setForm({
-      target: note.target,
-      finding: note.finding,
-      severity: note.severity,
-      status: note.status,
-      evidence: note.evidence || '',
-      notes: note.notes || '',
+  useEffect(() => {
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        setLoading(true);
+
+        const response = await api.get("/notes");
+
+        if (cancelled) {
+          return;
+        }
+
+        const data = response.data;
+
+        const items = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.notes)
+            ? data.notes
+            : Array.isArray(data?.data)
+              ? data.data
+              : [];
+
+        setNotes(items);
+        setError("");
+      } catch (err) {
+        if (cancelled) {
+          return;
+        }
+
+        console.error("Failed to load notes:", err);
+
+        setError(
+          err.response?.data?.message ||
+            err.response?.data?.error ||
+            "Unable to establish notes database connection."
+        );
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    load();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+
+    setError("");
+
+    /*
+     * ---------------------------------------------------------
+     * VALIDATION
+     * ---------------------------------------------------------
+     *
+     * Your backend is reporting:
+     *
+     * "Target and finding are required"
+     *
+     * Therefore these two values must be sent to /api/notes.
+     */
+
+    if (!target.trim()) {
+      setError("Target is required.");
+      return;
+    }
+
+    if (!finding.trim()) {
+      setError("Finding is required.");
+      return;
+    }
+
+    /*
+     * Title and content are still supported because your
+     * existing Notes UI uses them.
+     *
+     * If your backend requires them too, they will be available.
+     */
+
+    if (!title.trim()) {
+      setError("Report title is required.");
+      return;
+    }
+
+    if (!content.trim()) {
+      setError("Intelligence data is required.");
+      return;
+    }
+
+    try {
+      setSaving(true);
+
+      /*
+       * ---------------------------------------------------------
+       * IMPORTANT FIX
+       * ---------------------------------------------------------
+       *
+       * Previously you were sending:
+       *
+       * {
+       *   title,
+       *   content,
+       *   category
+       * }
+       *
+       * The backend requires:
+       *
+       * target
+       * finding
+       *
+       * So we send ALL fields.
+       */
+
+      const payload = {
+        title: title.trim(),
+        content: content.trim(),
+        category,
+
+        target: target.trim(),
+        finding: finding.trim(),
+      };
+
+      console.log("========== NOTE CREATE REQUEST ==========");
+      console.log("POST /api/notes");
+      console.log("PAYLOAD:", payload);
+      console.log("=========================================");
+
+      const response = await api.post("/notes", payload);
+
+      console.log("========== NOTE CREATE SUCCESS ==========");
+      console.log("STATUS:", response.status);
+      console.log("SERVER RESPONSE:", response.data);
+      console.log("=========================================");
+
+      const createdNote =
+        response.data?.data ||
+        response.data?.note ||
+        response.data;
+
+      if (!createdNote) {
+        throw new Error(
+          "The server did not return the created note."
+        );
+      }
+
+      setNotes((currentNotes) => [
+        createdNote,
+        ...currentNotes,
+      ]);
+
+      /*
+       * Clear form after successful creation.
+       */
+
+      setTitle("");
+      setContent("");
+      setTarget("");
+      setFinding("");
+      setCategory("General");
+
+      setError("");
+    } catch (err) {
+      console.error("========== NOTE CREATE ERROR ==========");
+
+      console.error("STATUS:", err.response?.status);
+
+      console.error(
+        "SERVER RESPONSE:",
+        err.response?.data
+      );
+
+      console.error(
+        "SERVER MESSAGE:",
+        err.response?.data?.message
+      );
+
+      console.error(
+        "SERVER ERROR:",
+        err.response?.data?.error
+      );
+
+      console.error(
+        "FULL AXIOS ERROR:",
+        err
+      );
+
+      console.error(
+        "REQUEST DATA:",
+        err.config?.data
+      );
+
+      console.error("=======================================");
+
+      setError(
+        err.response?.data?.message ||
+          err.response?.data?.error ||
+          "Unable to save the intelligence report."
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (noteId) => {
+    if (!noteId) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      "Delete this intelligence report?"
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      setError("");
+
+      await api.delete(`/notes/${noteId}`);
+
+      setNotes((currentNotes) =>
+        currentNotes.filter(
+          (note) => note._id !== noteId
+        )
+      );
+    } catch (err) {
+      console.error(
+        "========== NOTE DELETE ERROR =========="
+      );
+
+      console.error("STATUS:", err.response?.status);
+
+      console.error(
+        "SERVER RESPONSE:",
+        err.response?.data
+      );
+
+      console.error(
+        "SERVER MESSAGE:",
+        err.response?.data?.message
+      );
+
+      console.error(
+        "SERVER ERROR:",
+        err.response?.data?.error
+      );
+
+      console.error("FULL AXIOS ERROR:", err);
+
+      console.error(
+        "======================================="
+      );
+
+      setError(
+        err.response?.data?.message ||
+          err.response?.data?.error ||
+          "Unable to delete the intelligence report."
+      );
+    }
+  };
+
+  const visibleNotes = useMemo(() => {
+    const normalizedSearch =
+      search.trim().toLowerCase();
+
+    return notes.filter((note) => {
+      const matchesSearch =
+        !normalizedSearch ||
+        getNoteSearchText(note).includes(
+          normalizedSearch
+        );
+
+      const matchesFilter =
+        filter === "all" ||
+        String(note.category || "General")
+          .toLowerCase() === filter.toLowerCase();
+
+      return matchesSearch && matchesFilter;
     });
-    setEditingId(note._id);
-  };
+  }, [notes, search, filter]);
 
-  const handleDelete = async (id) => {
-    if (!confirm('Delete this note?')) return;
-    await api.delete(`/notes/${id}`);
-    loadNotes();
-  };
+  const usedCategories = useMemo(() => {
+    const values = notes
+      .map((note) => note.category)
+      .filter(Boolean);
 
-  const inputStyle = { width: '100%', padding: '10px 12px', marginBottom: 10 };
+    return [
+      "all",
+      ...new Set(values),
+    ];
+  }, [notes]);
+
+  const categoryCounts = useMemo(() => {
+    return notes.reduce((result, note) => {
+      const key = note.category || "General";
+
+      result[key] = (result[key] || 0) + 1;
+
+      return result;
+    }, {});
+  }, [notes]);
+
+  const totalCharacters = useMemo(() => {
+    return notes.reduce(
+      (total, note) =>
+        total +
+        String(note.content || "").length,
+      0
+    );
+  }, [notes]);
+
+  const latestNote = notes[0];
 
   return (
-    <div style={{ maxWidth: 800, margin: '0 auto', padding: '32px 24px' }}>
-      <Link to="/dashboard">&larr; Back to Dashboard</Link>
-      <h1 style={{ fontSize: 22, margin: '16px 0 24px' }}>Bug Bounty Notes</h1>
+    <div className="notes-page">
+      <div className="notes-atmosphere" />
+      <div className="notes-grid-floor" />
+      <div className="notes-scanline" />
 
-      <div className="card" style={{ marginBottom: 32 }}>
-        <h3 style={{ marginTop: 0 }}>{editingId ? 'Edit Note' : 'New Note'}</h3>
-        <form onSubmit={handleSubmit}>
-          <input name="target" placeholder="Target (e.g. example.com)" value={form.target} onChange={handleChange} required style={inputStyle} />
-          <textarea name="finding" placeholder="Finding / vulnerability description" value={form.finding} onChange={handleChange} required style={{ ...inputStyle, minHeight: 60 }} />
-          <div style={{ display: 'flex', gap: 10 }}>
-            <select name="severity" value={form.severity} onChange={handleChange} style={{ ...inputStyle, flex: 1 }}>
-              <option value="info">Info</option>
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-              <option value="critical">Critical</option>
-            </select>
-            <select name="status" value={form.status} onChange={handleChange} style={{ ...inputStyle, flex: 1 }}>
-              <option value="draft">Draft</option>
-              <option value="submitted">Submitted</option>
-              <option value="triaged">Triaged</option>
-              <option value="accepted">Accepted</option>
-              <option value="duplicate">Duplicate</option>
-              <option value="rejected">Rejected</option>
-              <option value="resolved">Resolved</option>
-            </select>
+      <main className="notes-container">
+
+        {/* ==================================================
+            TOP BAR
+        ================================================== */}
+
+        <header className="notes-header">
+          <div>
+            <div className="hud-label">
+              HACKSTRATUM / INTELLIGENCE DATABASE
+            </div>
+
+            <div className="notes-status">
+              OPERATIVE NOTES // SECURE CHANNEL // ONLINE
+            </div>
           </div>
-          <textarea name="evidence" placeholder="Evidence (links, PoC steps)" value={form.evidence} onChange={handleChange} style={{ ...inputStyle, minHeight: 50 }} />
-          <textarea name="notes" placeholder="Additional notes" value={form.notes} onChange={handleChange} style={{ ...inputStyle, minHeight: 50 }} />
-          {error && <p style={{ color: 'var(--danger)' }}>{error}</p>}
-          <button type="submit" style={{ padding: '10px 20px', marginRight: 8 }}>
-            {editingId ? 'Update Note' : 'Add Note'}
-          </button>
-          {editingId && (
-            <button type="button" className="secondary" onClick={resetForm} style={{ padding: '10px 20px' }}>
-              Cancel
-            </button>
-          )}
-        </form>
-      </div>
 
-      <h3 style={{ marginBottom: 12 }}>Your Notes ({notes.length})</h3>
-      {notes.map((note) => (
-        <div key={note._id} className="card" style={{ marginBottom: 12 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
-            <strong style={{ fontSize: 15 }}>{note.target}</strong>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <span style={{ color: severityColors[note.severity], fontSize: 12, fontWeight: 700, textTransform: 'uppercase' }}>
-                {note.severity}
-              </span>
-              <span style={{ color: 'var(--text-secondary)', fontSize: 12, textTransform: 'uppercase' }}>
-                {note.status}
+          <div className="notes-header-actions">
+            <div className="notes-online">
+              <span />
+              DATABASE ONLINE
+            </div>
+
+            <Link
+              to="/dashboard"
+              className="notes-back-button"
+            >
+              ← COMMAND CENTER
+            </Link>
+          </div>
+        </header>
+
+        {/* ==================================================
+            HERO
+        ================================================== */}
+
+        <section className="notes-hero">
+          <div className="notes-hero-content">
+            <div className="hud-label">
+              CYBER OPERATIVE KNOWLEDGE SYSTEM
+            </div>
+
+            <h1>
+              FIELD <span>NOTES</span>
+            </h1>
+
+            <p>
+              Capture vulnerabilities, commands,
+              attack techniques, defensive strategies,
+              observations and important cybersecurity
+              intelligence in one secure workspace.
+            </p>
+
+            <div className="notes-hero-stats">
+              <div>
+                <span>REPORTS</span>
+                <strong>{notes.length}</strong>
+              </div>
+
+              <div>
+                <span>CATEGORIES</span>
+                <strong>
+                  {Math.max(
+                    usedCategories.length - 1,
+                    0
+                  )}
+                </strong>
+              </div>
+
+              <div>
+                <span>CHARACTERS</span>
+                <strong>
+                  {totalCharacters.toLocaleString()}
+                </strong>
+              </div>
+            </div>
+          </div>
+
+          <div className="notes-core">
+            <div className="notes-core-ring ring-one" />
+            <div className="notes-core-ring ring-two" />
+            <div className="notes-core-ring ring-three" />
+
+            <div className="notes-core-center">
+              <strong>INTEL</strong>
+              <span>CORE</span>
+            </div>
+
+            <div className="notes-core-label">
+              SECURE
+              <br />
+              MEMORY
+            </div>
+          </div>
+        </section>
+
+        {/* ==================================================
+            ERROR
+        ================================================== */}
+
+        {error && (
+          <section className="notes-error">
+            <div className="notes-error-symbol">
+              !
+            </div>
+
+            <div>
+              <strong>SYSTEM MESSAGE</strong>
+              <span>{error}</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setError("");
+                loadNotes();
+              }}
+            >
+              RETRY
+            </button>
+          </section>
+        )}
+
+        {/* ==================================================
+            WORKSPACE
+        ================================================== */}
+
+        <section className="notes-workspace">
+
+          {/* =================================================
+              CREATE REPORT
+          ================================================= */}
+
+          <div className="notes-editor">
+            <div className="notes-editor-heading">
+              <div>
+                <div className="hud-label">
+                  REPORT CONSTRUCTION
+                </div>
+
+                <h2 className="notes-editor-title">
+                  CREATE INTELLIGENCE REPORT
+                </h2>
+              </div>
+
+              <div className="notes-editor-code">
+                NOTE_ID // NEW
+              </div>
+            </div>
+
+            <form onSubmit={handleSubmit}>
+
+              <div className="notes-form-grid">
+
+                {/* TITLE */}
+
+                <div className="notes-field">
+                  <label htmlFor="note-title">
+                    REPORT TITLE
+                  </label>
+
+                  <input
+                    id="note-title"
+                    type="text"
+                    placeholder="e.g. Linux Privilege Escalation"
+                    value={title}
+                    onChange={(event) =>
+                      setTitle(event.target.value)
+                    }
+                    maxLength={150}
+                  />
+
+                  <div className="notes-field-meta">
+                    <span>
+                      DESCRIPTIVE TITLE
+                    </span>
+
+                    <span>
+                      {title.length}/150
+                    </span>
+                  </div>
+                </div>
+
+                {/* CATEGORY */}
+
+                <div className="notes-field">
+                  <label htmlFor="note-category">
+                    CLASSIFICATION
+                  </label>
+
+                  <select
+                    id="note-category"
+                    value={category}
+                    onChange={(event) =>
+                      setCategory(
+                        event.target.value
+                      )
+                    }
+                  >
+                    {NOTE_CATEGORIES.map(
+                      (item) => (
+                        <option
+                          key={item}
+                          value={item}
+                        >
+                          {item}
+                        </option>
+                      )
+                    )}
+                  </select>
+
+                  <div className="notes-category-preview">
+                    <span>
+                      {categoryIcon(category)}
+                    </span>
+
+                    <strong>
+                      {category.toUpperCase()}
+                    </strong>
+                  </div>
+                </div>
+              </div>
+
+              {/* =================================================
+                  TARGET
+              ================================================= */}
+
+              <div className="notes-field">
+                <label htmlFor="note-target">
+                  TARGET
+                </label>
+
+                <input
+                  id="note-target"
+                  type="text"
+                  placeholder="e.g. https://demo.example.com/login"
+                  value={target}
+                  onChange={(event) =>
+                    setTarget(event.target.value)
+                  }
+                  maxLength={1000}
+                />
+
+                <div className="notes-field-meta">
+                  <span>
+                    ASSET / ENDPOINT / SYSTEM
+                  </span>
+
+                  <span>
+                    {target.length}/1000
+                  </span>
+                </div>
+              </div>
+
+              {/* =================================================
+                  FINDING
+              ================================================= */}
+
+              <div className="notes-field">
+                <label htmlFor="note-finding">
+                  FINDING
+                </label>
+
+                <textarea
+                  id="note-finding"
+                  rows="7"
+                  placeholder={
+                    "Describe the security finding, vulnerability, observation or result..."
+                  }
+                  value={finding}
+                  onChange={(event) =>
+                    setFinding(
+                      event.target.value
+                    )
+                  }
+                  maxLength={10000}
+                />
+
+                <div className="notes-field-meta">
+                  <span>
+                    SECURITY FINDING
+                  </span>
+
+                  <span>
+                    {finding.length.toLocaleString()}
+                    /10,000
+                  </span>
+                </div>
+              </div>
+
+              {/* =================================================
+                  INTELLIGENCE DATA
+              ================================================= */}
+
+              <div className="notes-field">
+                <label htmlFor="note-content">
+                  INTELLIGENCE DATA
+                </label>
+
+                <textarea
+                  id="note-content"
+                  rows="11"
+                  placeholder={
+                    "Enter commands, observations, vulnerabilities, techniques, solutions..."
+                  }
+                  value={content}
+                  onChange={(event) =>
+                    setContent(
+                      event.target.value
+                    )
+                  }
+                  maxLength={10000}
+                />
+
+                <div className="notes-field-meta">
+                  <span>
+                    SECURE REPORT CHANNEL
+                  </span>
+
+                  <span>
+                    {content.length.toLocaleString()}
+                    /10,000
+                  </span>
+                </div>
+              </div>
+
+              {/* =================================================
+                  FOOTER
+              ================================================= */}
+
+              <div className="notes-editor-footer">
+                <div className="notes-editor-hint">
+                  <span className="status-dot" />
+                  ENCRYPTED INTELLIGENCE CHANNEL
+                </div>
+
+                <button
+                  type="submit"
+                  className="notes-save-button"
+                  disabled={saving}
+                >
+                  {saving
+                    ? "UPLOADING..."
+                    : "＋ SAVE REPORT"}
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {/* =================================================
+              DATABASE TELEMETRY
+          ================================================= */}
+
+          <aside className="notes-side-panel">
+            <div className="hud-label">
+              DATABASE TELEMETRY
+            </div>
+
+            <h2>INTELLIGENCE STATUS</h2>
+
+            <div className="notes-side-stat">
+              <span>TOTAL REPORTS</span>
+              <strong>{notes.length}</strong>
+            </div>
+
+            <div className="notes-side-stat">
+              <span>ACTIVE CATEGORY</span>
+
+              <strong>
+                {filter === "all"
+                  ? "ALL"
+                  : filter.toUpperCase()}
+              </strong>
+            </div>
+
+            <div className="notes-side-stat">
+              <span>VISIBLE REPORTS</span>
+
+              <strong>
+                {visibleNotes.length}
+              </strong>
+            </div>
+
+            <div className="notes-side-latest">
+              <span>LATEST INTELLIGENCE</span>
+
+              {latestNote ? (
+                <>
+                  <strong>
+                    {latestNote.title ||
+                      "UNTITLED REPORT"}
+                  </strong>
+
+                  <small>
+                    {formatDate(
+                      latestNote.createdAt ||
+                        latestNote.updatedAt
+                    )}{" "}
+                    {formatTime(
+                      latestNote.createdAt ||
+                        latestNote.updatedAt
+                    )}
+                  </small>
+                </>
+              ) : (
+                <small>
+                  NO REPORTS DEPLOYED
+                </small>
+              )}
+            </div>
+          </aside>
+        </section>
+
+        {/* ==================================================
+            DATABASE HEADER
+        ================================================== */}
+
+        <section className="notes-database">
+          <div className="notes-database-header">
+            <div>
+              <div className="hud-label">
+                OPERATIVE DATABASE
+              </div>
+
+              <h2>STORED INTELLIGENCE</h2>
+
+              <p>
+                Search, classify and manage your field
+                reports.
+              </p>
+            </div>
+
+            <div className="notes-count">
+              <strong>
+                {visibleNotes.length}
+              </strong>
+
+              <span>
+                {visibleNotes.length === 1
+                  ? "REPORT"
+                  : "REPORTS"}
               </span>
             </div>
           </div>
-          <p style={{ margin: '8px 0', color: 'var(--text-primary)' }}>{note.finding}</p>
-          {note.evidence && <p style={{ margin: '4px 0', fontSize: 14, color: 'var(--text-secondary)' }}><em>Evidence:</em> {note.evidence}</p>}
-          {note.notes && <p style={{ margin: '4px 0', fontSize: 14, color: 'var(--text-secondary)' }}><em>Notes:</em> {note.notes}</p>}
-          <div style={{ marginTop: 10 }}>
-            <button className="secondary" onClick={() => handleEdit(note)} style={{ padding: '6px 14px', marginRight: 8, fontSize: 13 }}>Edit</button>
-            <button className="secondary" onClick={() => handleDelete(note._id)} style={{ padding: '6px 14px', fontSize: 13 }}>Delete</button>
+
+          {/* =================================================
+              SEARCH / FILTER BAR
+          ================================================= */}
+
+          <div className="notes-toolbar">
+            <div className="notes-search">
+              <span>⌕</span>
+
+              <input
+                type="search"
+                placeholder="SEARCH INTELLIGENCE..."
+                value={search}
+                onChange={(event) =>
+                  setSearch(event.target.value)
+                }
+              />
+
+              {search && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSearch("")
+                  }
+                  aria-label="Clear search"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+
+            <div className="notes-filters">
+              {usedCategories.map(
+                (item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    className={
+                      filter === item
+                        ? "notes-filter active"
+                        : "notes-filter"
+                    }
+                    onClick={() =>
+                      setFilter(item)
+                    }
+                  >
+                    {item === "all"
+                      ? "ALL"
+                      : item}
+
+                    {item !== "all" &&
+                      categoryCounts[item]
+                      ? ` (${categoryCounts[item]})`
+                      : ""}
+                  </button>
+                )
+              )}
+            </div>
           </div>
-        </div>
-      ))}
+
+          {/* =================================================
+              LOADING
+          ================================================= */}
+
+          {loading ? (
+            <div className="notes-loading">
+              <div className="notes-loading-core">
+                <div />
+                <strong>CV</strong>
+              </div>
+
+              <div className="hud-label">
+                DATABASE SYNCHRONIZATION
+              </div>
+
+              <h2>
+                LOADING INTELLIGENCE
+              </h2>
+
+              <p>
+                Establishing secure connection to
+                operative notes database...
+              </p>
+            </div>
+          ) : visibleNotes.length === 0 ? (
+            <div className="notes-empty">
+              <div className="notes-empty-icon">
+                ∅
+              </div>
+
+              <div className="hud-label">
+                DATABASE RESPONSE
+              </div>
+
+              <h2>
+                {notes.length === 0
+                  ? "NO INTELLIGENCE FOUND"
+                  : "NO MATCHING REPORTS"}
+              </h2>
+
+              <p>
+                {notes.length === 0
+                  ? "Your operative database is empty. Create your first cybersecurity field report above."
+                  : "No stored intelligence matches the current search and classification filters."}
+              </p>
+
+              {notes.length > 0 && (
+                <button
+                  type="button"
+                  className="notes-clear-button"
+                  onClick={() => {
+                    setSearch("");
+                    setFilter("all");
+                  }}
+                >
+                  CLEAR FILTERS
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="notes-list">
+              {visibleNotes.map(
+                (note, index) => (
+                  <article
+                    className="note-card"
+                    key={
+                      note._id ||
+                      `${note.title}-${index}`
+                    }
+                    style={{
+                      animationDelay: `${
+                        index * 70
+                      }ms`,
+                    }}
+                  >
+                    <div className="note-card-glow" />
+
+                    <div className="note-card-top">
+                      <div className="note-card-identity">
+                        <div className="note-card-icon">
+                          {categoryIcon(
+                            note.category
+                          )}
+                        </div>
+
+                        <div>
+                          <span className="note-category">
+                            {note.category ||
+                              "GENERAL"}
+                          </span>
+
+                          <h3>
+                            {note.title ||
+                              "Untitled Report"}
+                          </h3>
+                        </div>
+                      </div>
+
+                      <span className="note-index">
+                        FILE //{" "}
+                        {String(
+                          index + 1
+                        ).padStart(2, "0")}
+                      </span>
+                    </div>
+
+                    {/* TARGET */}
+
+                    {note.target && (
+                      <div className="note-content">
+                        <strong>TARGET</strong>
+
+                        <p>
+                          {note.target}
+                        </p>
+                      </div>
+                    )}
+
+                    {/* FINDING */}
+
+                    {note.finding && (
+                      <div className="note-content">
+                        <strong>FINDING</strong>
+
+                        <p>
+                          {note.finding}
+                        </p>
+                      </div>
+                    )}
+
+                    {/* CONTENT */}
+
+                    <div className="note-content">
+                      <p>
+                        {note.content ||
+                          "No intelligence data available."}
+                      </p>
+                    </div>
+
+                    <div className="note-card-footer">
+                      <div className="note-created">
+                        LOGGED //{" "}
+                        {formatDate(
+                          note.createdAt ||
+                            note.updatedAt
+                        )}
+
+                        <span>
+                          {formatTime(
+                            note.createdAt ||
+                              note.updatedAt
+                          )}
+                        </span>
+                      </div>
+
+                      <span className="note-security">
+                        ● SECURE
+                      </span>
+
+                      {note._id && (
+                        <button
+                          type="button"
+                          className="note-delete-button"
+                          onClick={() =>
+                            handleDelete(
+                              note._id
+                            )
+                          }
+                        >
+                          DELETE
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                )
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* ==================================================
+            FOOTER
+        ================================================== */}
+
+        <footer className="notes-footer">
+          <span>
+            HACKSTRATUM SECURITY NETWORK
+          </span>
+
+          <span>
+            INTELLIGENCE CHANNEL: SECURE
+          </span>
+
+          <span>
+            STATUS: OPERATIONAL
+          </span>
+        </footer>
+      </main>
     </div>
   );
-};
-
-export default Notes;
+}

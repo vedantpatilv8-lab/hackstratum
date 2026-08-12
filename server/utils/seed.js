@@ -3,6 +3,9 @@ import dotenv from 'dotenv';
 import Challenge from '../models/Challenge.js';
 import Course from '../models/Course.js';
 
+import seedLabs from './seedLabs.js';
+import seedLevelQuestions from './seedLevelQuestions.js';
+
 dotenv.config();
 
 const challenges = [
@@ -99,6 +102,13 @@ const seed = async () => {
 
     await Challenge.insertMany(challenges);
     await Course.insertMany(courses);
+    
+    await seedLabs();
+    
+    await seedLevelQuestions();
+
+    console.log(`Seeded ${challenges.length} challenges and ${courses.length} courses`);
+
 
     console.log(`Seeded ${challenges.length} challenges and ${courses.length} courses`);
     process.exit(0);

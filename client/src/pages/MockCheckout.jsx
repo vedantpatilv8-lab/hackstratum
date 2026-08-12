@@ -20,7 +20,7 @@ const MockCheckout = () => {
         <h2 style={{ fontSize: 18, marginTop: 0 }}>Mock Checkout</h2>
         <p style={{ color: 'var(--text-secondary)', fontSize: 13 }}>Session: {sessionId}</p>
         <div style={{ border: '1px dashed var(--border)', borderRadius: 8, padding: 16, margin: '16px 0' }}>
-          <p style={{ margin: 0, fontSize: 14 }}>CyberVault Pro — $9.00/month</p>
+          <p style={{ margin: 0, fontSize: 14 }}>HackStratum Pro — $9.00/month</p>
         </div>
         <input placeholder="Card number (not real)" defaultValue="4242 4242 4242 4242" disabled style={{ width: '100%', padding: 10, marginBottom: 10 }} />
         <button onClick={handlePay} disabled={processing} style={{ width: '100%', padding: 12 }}>
