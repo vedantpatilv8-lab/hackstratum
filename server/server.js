@@ -25,7 +25,7 @@ const app = express();
 
 app.use(
   cors({
-    origin: 'http://localhost:5173',
+    origin: 'https://hackstratum-cdw8-ith21r5dk-hackstratum.vercel.app',
     credentials: true,
   })
 );
