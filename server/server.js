@@ -25,16 +25,26 @@ const app = express();
 
 app.use(
   cors({
-    origin: [
-      'http://localhost:5173',
-      'https://hackstratum-cdw8-ith21r5dk-hackstratum.vercel.app',
-      'https://hackstratum-cdw8-ovbe8c35g-hackstratum.vercel.app',
-      'https://hackstratum-cdw8.vercel.app'
-    ],
+    origin: (origin, callback) => {
+      // Allow requests with no Origin header (Postman, server-to-server, etc.)
+      if (!origin) {
+        return callback(null, true);
+      }
+
+      const allowed =
+        origin === 'http://localhost:5173' ||
+        origin === 'https://hackstratum-cdw8.vercel.app' ||
+        origin.endsWith('-hackstratum.vercel.app');
+
+      if (allowed) {
+        return callback(null, true);
+      }
+
+      return callback(new Error(`CORS blocked origin: ${origin}`));
+    },
     credentials: true,
   })
 );
-
 app.use(helmet());
 app.use(express.json());
 app.use(morgan('dev'));
