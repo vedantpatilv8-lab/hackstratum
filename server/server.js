@@ -25,7 +25,12 @@ const app = express();
 
 app.use(
   cors({
-    origin: 'https://hackstratum-cdw8-ith21r5dk-hackstratum.vercel.app',
+    origin: [
+      'http://localhost:5173',
+      'https://hackstratum-cdw8-ith21r5dk-hackstratum.vercel.app',
+      'https://hackstratum-cdw8-ovbe8c35g-hackstratum.vercel.app',
+      'https://hackstratum-cdw8.vercel.app'
+    ],
     credentials: true,
   })
 );
