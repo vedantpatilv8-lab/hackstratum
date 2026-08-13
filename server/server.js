@@ -103,7 +103,7 @@ app.get('/__hackstratum_debug', (req, res) => {
   res.status(200).json({
     success: true,
     server: 'HackStratum',
-    version: 'production-debug-1',
+    version: 'production-debug-2',
     time: new Date().toISOString(),
     mongo: mongoose.connection.readyState === 1,
   });
