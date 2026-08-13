@@ -17,14 +17,90 @@ import learningPathRoutes from './routes/learningPathRoutes.js';
 import lessonRoutes from './routes/lessonRoutes.js';
 import labRoutes from './routes/labRoutes.js';
 import progressRoutes from './routes/progressRoutes.js';
-import studyMaterialRoutes from "./routes/studyMaterialRoutes.js";
+import studyMaterialRoutes from './routes/studyMaterialRoutes.js';
 
 dotenv.config();
 
 const app = express();
 
+/* =========================================================
+   CORS
+   ========================================================= */
+
+const allowedOrigins = [
+  'http://localhost:5173',
+  'https://hackstratum.vercel.app',
+  'https://hackstratum-cdw8.vercel.app',
+];
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow requests without an Origin header
+      // (Postman, server-to-server requests, etc.)
+      if (!origin) {
+        return callback(null, true);
+      }
+
+      // Exact production/development origins
+      if (allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      // Allow Vercel preview deployments
+      if (
+        origin.startsWith('https://') &&
+        origin.endsWith('-hackstratum.vercel.app')
+      ) {
+        return callback(null, true);
+      }
+
+      console.warn(`CORS blocked origin: ${origin}`);
+
+      return callback(new Error(`CORS blocked origin: ${origin}`));
+    },
+
+    credentials: true,
+
+    methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
+
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Requested-With',
+    ],
+  })
+);
+
+/* =========================================================
+   SECURITY / REQUEST MIDDLEWARE
+   ========================================================= */
+
+app.use(helmet());
+
+app.use(express.json());
+
+app.use(express.urlencoded({ extended: true }));
+
+app.use(morgan('dev'));
+
+/* =========================================================
+   HEALTH / DIAGNOSTIC ROUTES
+   ========================================================= */
+
+// Main health check
+app.get('/api/health', (req, res) => {
+  res.status(200).json({
+    success: true,
+    status: 'ok',
+    message: 'HackStratum API is running',
+    server: 'HackStratum',
+  });
+});
+
+// Temporary production diagnostic endpoint
 app.get('/__hackstratum_debug', (req, res) => {
-  res.json({
+  res.status(200).json({
     success: true,
     server: 'HackStratum',
     version: 'production-debug-1',
@@ -33,49 +109,39 @@ app.get('/__hackstratum_debug', (req, res) => {
   });
 });
 
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      // Allow requests with no Origin header
-      // (Postman, server-to-server requests, health checks, etc.)
-      if (!origin) {
-        return callback(null, true);
-      }
+/* =========================================================
+   API ROUTES
+   ========================================================= */
 
-      const allowedOrigins = [
-        'http://localhost:5173',
-        'https://hackstratum.vercel.app',
-        'https://hackstratum-cdw8.vercel.app',
-      ];
-
-      const isAllowed =
-        allowedOrigins.includes(origin) ||
-        origin.endsWith('-hackstratum.vercel.app');
-
-      if (isAllowed) {
-        return callback(null, true);
-      }
-
-      console.warn(`CORS blocked origin: ${origin}`);
-      return callback(new Error(`CORS blocked origin: ${origin}`));
-    },
-
-    credentials: true,
-  })
-);
+app.use('/api/study-materials', studyMaterialRoutes);
 
 app.use('/api/auth', authRoutes);
+
 app.use('/api/challenges', challengeRoutes);
+
 app.use('/api/admin', adminRoutes);
+
 app.use('/api/notes', noteRoutes);
+
 app.use('/api/payments', paymentRoutes);
+
 app.use('/api/quizzes', quizRoutes);
+
 app.use('/api/modules', moduleRoutes);
+
 app.use('/api/courses', courseRoutes);
+
 app.use('/api/learning-paths', learningPathRoutes);
+
 app.use('/api/lessons', lessonRoutes);
+
 app.use('/api/labs', labRoutes);
+
 app.use('/api/progress', progressRoutes);
+
+/* =========================================================
+   404 HANDLER
+   ========================================================= */
 
 app.use((req, res) => {
   res.status(404).json({
@@ -83,6 +149,10 @@ app.use((req, res) => {
     message: `Route not found: ${req.method} ${req.originalUrl}`,
   });
 });
+
+/* =========================================================
+   GLOBAL ERROR HANDLER
+   ========================================================= */
 
 app.use((err, req, res, next) => {
   console.error('SERVER ERROR:', err);
@@ -92,6 +162,10 @@ app.use((err, req, res, next) => {
     message: err.message || 'Internal server error',
   });
 });
+
+/* =========================================================
+   SERVER
+   ========================================================= */
 
 const PORT = process.env.PORT || 5000;
 
@@ -116,14 +190,19 @@ async function startServer() {
     console.log('MongoDB connected successfully');
 
     app.listen(PORT, () => {
-      console.log(`HackStratum server running on http://localhost:${PORT}`);
-      console.log(`Health: http://localhost:${PORT}/api/health`);
-    });
+      console.log(
+        `HackStratum server running on http://localhost:${PORT}`
+      );
 
+      console.log(
+        `Health: http://localhost:${PORT}/api/health`
+      );
+    });
   } catch (error) {
     console.error('================================');
     console.error('MONGODB CONNECTION FAILED');
     console.error('================================');
+
     console.error(error);
 
     process.exit(1);
