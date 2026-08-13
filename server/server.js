@@ -23,6 +23,16 @@ dotenv.config();
 
 const app = express();
 
+app.get('/__hackstratum_debug', (req, res) => {
+  res.json({
+    success: true,
+    server: 'HackStratum',
+    version: 'production-debug-1',
+    time: new Date().toISOString(),
+    mongo: mongoose.connection.readyState === 1,
+  });
+});
+
 app.use(
   cors({
     origin: (origin, callback) => {
