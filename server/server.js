@@ -26,37 +26,33 @@ const app = express();
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow requests with no Origin header (Postman, server-to-server, etc.)
+      // Allow requests with no Origin header
+      // (Postman, server-to-server requests, health checks, etc.)
       if (!origin) {
         return callback(null, true);
       }
 
-      const allowed =
-        origin === 'http://localhost:5173' ||
-        origin === 'https://hackstratum-cdw8.vercel.app' ||
+      const allowedOrigins = [
+        'http://localhost:5173',
+        'https://hackstratum.vercel.app',
+        'https://hackstratum-cdw8.vercel.app',
+      ];
+
+      const isAllowed =
+        allowedOrigins.includes(origin) ||
         origin.endsWith('-hackstratum.vercel.app');
 
-      if (allowed) {
+      if (isAllowed) {
         return callback(null, true);
       }
 
+      console.warn(`CORS blocked origin: ${origin}`);
       return callback(new Error(`CORS blocked origin: ${origin}`));
     },
+
     credentials: true,
   })
 );
-app.use(helmet());
-app.use(express.json());
-app.use(morgan('dev'));
-app.use("/api/study-materials", studyMaterialRoutes);
-
-app.get('/api/health', (req, res) => {
-  res.json({
-    success: true,
-    status: 'ok',
-    message: 'HackStratum API is running',
-  });
-});
 
 app.use('/api/auth', authRoutes);
 app.use('/api/challenges', challengeRoutes);
